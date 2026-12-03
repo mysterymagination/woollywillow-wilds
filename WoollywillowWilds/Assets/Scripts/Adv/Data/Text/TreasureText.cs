@@ -77,6 +77,15 @@ namespace WildsAdv
         }
 
         /// <summary>
+        /// Adds the input sentence to the current page.
+        /// </summary>
+        /// <param name="sentence">A <see cref="TreasureSentence"/> to be added to the current page.</param>
+        public void AddSentence(TreasureSentence sentence)
+        {
+            GetCurrentPage().Add(sentence);
+        }
+
+        /// <summary>
         /// Extracts the text from the list of <see cref="TreasureSentence"/>s on the current page.
         /// </summary>
         /// <returns>Contents of the current page.</returns>
@@ -204,6 +213,7 @@ namespace WildsAdv
                     case annotationTokenOpener:
                         openerIndex = tokenIdx;
                         chunkTextProcessed += annotationTokenOpener.Length;
+                        Debug.Log("Annotation opener read at " + orderedTokenMatches[openerIndex].Index + " offset from current text position " + currentTextPosition + ", adding " + annotationTokenOpener.Length + " to chunk text processed count " + chunkTextProcessed);
                         break;
                     case annotationTokenCloser:
                         closerIndex = tokenIdx;
@@ -213,13 +223,13 @@ namespace WildsAdv
                             closerPosition = orderedTokenMatches[closerIndex].Index;
                             string moodString = annotatedText.Substring(currentTextPosition + openerPosition, closerPosition - openerPosition);
                             currentMood = StringToMood(moodString);
-                            chunkTextProcessed += moodString.Length;
+                            chunkTextProcessed += moodString.Length + annotationTokenCloser.Length;
+                            Debug.Log("Current mood read at annotation closer as " + currentMood + ", annotation closer read at " + closerPosition + " offset from current text position " + currentTextPosition + ", adding mood string len " + moodString.Length + " + closer len " + annotationTokenCloser.Length + " to chunk text processed count " + chunkTextProcessed);
                         }
                         else
                         {
                             throw new ArgumentException("A mood annotation token was found interrupting an opening and closing token pair.");
                         }
-                        chunkTextProcessed += annotationTokenCloser.Length;
                         break;
                     case paginationToken:
                         treasurePages.Add(new List<TreasureSentence>());
@@ -229,16 +239,21 @@ namespace WildsAdv
                             currentTextPosition + chunkTextProcessed,
                             paginationPosition - closerPosition
                         );
-                        TreasureSentence fragment = new TreasureSentence(currentMood, contentFragment);
-                        treasurePages[currentPage].Add(fragment);
+                        TreasureSentence sentence = new TreasureSentence(currentMood, contentFragment);
+                        treasureText.AddSentence(sentence);
                         chunkTextProcessed += contentFragment.Length;
                         chunkTextProcessed += paginationToken.Length;
+                        Debug.Log("Adding `" + sentence.ToString() + "` at page break `" + token + "`");
                         break;
                 }
                 Match fullStop = Regex.Match(token, fullstopPattern);
                 if (fullStop.Success)
                 {
-                    // todo: add sentence
+                    chunkTextProcessed += token.Length;
+                    string content = annotatedText.Substring(currentTextPosition + chunkTextProcessed, orderedTokenMatches[tokenIdx].Index + 1);
+                    TreasureSentence sentence = new TreasureSentence(currentMood, content);
+                    treasureText.AddSentence(sentence);
+                    Debug.Log("Adding `" + sentence.ToString() + "` at fullstop `" + token + "`");
                 }
             }
             currentTextPosition += chunkTextProcessed;
@@ -253,7 +268,6 @@ namespace WildsAdv
             //     the file contents, add a new sentence to the current mood set and start
             //     adding the next text content to it.
             //}
-            treasureText.Pages = treasurePages;
             return treasureText;
 
             /*
