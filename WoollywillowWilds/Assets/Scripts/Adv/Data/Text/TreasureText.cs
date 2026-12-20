@@ -77,6 +77,15 @@ namespace WildsAdv
         }
 
         /// <summary>
+        /// Adds a new page to Pages and increments CurrentPage.
+        /// </summary>
+        public void TurnPage()
+        {
+            Pages.Add(new List<TreasureSentence>());
+            CurrentPage += 1;
+        }
+
+        /// <summary>
         /// Adds the input sentence to the current page.
         /// </summary>
         /// <param name="sentence">A <see cref="TreasureSentence"/> to be added to the current page.</param>
@@ -156,8 +165,9 @@ namespace WildsAdv
         public static TreasureText ParseAnnotatedText(string rawAnnotatedText)
         {
             TreasureText treasureText = new TreasureText();
-            List<List<TreasureSentence>> treasurePages = new List<List<TreasureSentence>>();
-            int currentPage = 0;
+            treasureText.Pages.Add(new List<TreasureSentence>());
+
+            // remove leading and trailing whitespace from the equation.
             string annotatedText = rawAnnotatedText.Trim();
             Mood currentMood = Mood.Neutral;
             int currentTextPosition = 0;
@@ -221,7 +231,8 @@ namespace WildsAdv
                         {
                             openerPosition = orderedTokenMatches[openerIndex].Index;
                             closerPosition = orderedTokenMatches[closerIndex].Index;
-                            string moodString = annotatedText.Substring(currentTextPosition + openerPosition, closerPosition - openerPosition);
+                            int textContentPosition = openerPosition + annotationTokenOpener.Length;
+                            string moodString = annotatedText.Substring(currentTextPosition + textContentPosition, closerPosition - textContentPosition);
                             currentMood = StringToMood(moodString);
                             chunkTextProcessed += moodString.Length + annotationTokenCloser.Length;
                             Debug.Log("Current mood read at annotation closer as " + currentMood + ", annotation closer read at " + closerPosition + " offset from current text position " + currentTextPosition + ", adding mood string len " + moodString.Length + " + closer len " + annotationTokenCloser.Length + " to chunk text processed count " + chunkTextProcessed);
@@ -232,7 +243,7 @@ namespace WildsAdv
                         }
                         break;
                     case paginationToken:
-                        treasurePages.Add(new List<TreasureSentence>());
+                        treasureText.TurnPage();
                         closerPosition = orderedTokenMatches[closerIndex].Index;
                         paginationPosition = orderedTokenMatches[tokenIdx].Index;
                         string contentFragment = annotatedText.Substring(
