@@ -203,6 +203,14 @@ namespace WildsAdv
             Match nextPage = Regex.Match(annotatedText.Substring(currentTextPosition), paginationPattern);
             Match nextFullStop = Regex.Match(annotatedText.Substring(currentTextPosition), fullstopPattern);
 
+            // todo: need to support cases where we have multiple instances of any given categorical token before another,
+            //  e.g. multiple mood annotations and/or fullstops before the first page break. We could simply treat
+            //  page breaks as special tokens and divide the text up into pages ahead of time, but I was really hoping to
+            //  treat all token equally to make the algorithm more extensible and flexible.
+            //  One approach that might allow for that without weird mid-loop updates and stuff would be to match against all
+            //  tokens in the corpus up front rather than sampling one of each category, and sequencing the array of matched tokens
+            //  by their order of appearance in the text.
+
             // find the next token
             List<Match> unorderedTokenMatches = new List<Match> { nextAnnotationOpener, nextAnnotationCloser, nextPage, nextFullStop };
             Debug.Log("Unordered token match list says: " + string.Join(", ", unorderedTokenMatches));
