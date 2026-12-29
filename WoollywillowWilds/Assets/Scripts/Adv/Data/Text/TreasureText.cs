@@ -198,10 +198,10 @@ namespace WildsAdv
             //  is a page break, proceed to a new page. Otherwise, follow the below algo for establishing annotation blocks and sentences within them.
             int chunkTextProcessed = 0;
 
-            Match nextAnnotationOpener = Regex.Match(annotatedText.Substring(currentTextPosition), annotationTokenOpenerPattern);
-            Match nextAnnotationCloser = Regex.Match(annotatedText.Substring(currentTextPosition), annotationTokenCloserPattern);
-            Match nextPage = Regex.Match(annotatedText.Substring(currentTextPosition), paginationPattern);
-            Match nextFullStop = Regex.Match(annotatedText.Substring(currentTextPosition), fullstopPattern);
+            MatchCollection annotationOpeners = Regex.Matches(annotatedText, annotationTokenOpenerPattern);
+            MatchCollection annotationClosers = Regex.Matches(annotatedText, annotationTokenCloserPattern);
+            MatchCollection pageBreaks = Regex.Matches(annotatedText, paginationPattern);
+            MatchCollection fullStops = Regex.Matches(annotatedText, fullstopPattern);
 
             // todo: need to support cases where we have multiple instances of any given categorical token before another,
             //  e.g. multiple mood annotations and/or fullstops before the first page break. We could simply treat
@@ -212,7 +212,10 @@ namespace WildsAdv
             //  by their order of appearance in the text.
 
             // find the next token
-            List<Match> unorderedTokenMatches = new List<Match> { nextAnnotationOpener, nextAnnotationCloser, nextPage, nextFullStop };
+            List<Match> unorderedTokenMatches = annotationOpeners.ToList();
+            unorderedTokenMatches.AddRange(annotationClosers.ToList());
+            unorderedTokenMatches.AddRange(pageBreaks.ToList());
+            unorderedTokenMatches.AddRange(fullStops.ToList());
             Debug.Log("Unordered token match list says: " + string.Join(", ", unorderedTokenMatches));
             List<Match> orderedTokenMatches = unorderedTokenMatches.OrderBy(tokenMatches => tokenMatches.Index).ToList();
             Debug.Log("Ordered token match list says: " + string.Join(", ", orderedTokenMatches));
@@ -232,6 +235,11 @@ namespace WildsAdv
                         openerIndex = tokenIdx;
                         chunkTextProcessed += annotationTokenOpener.Length;
                         Debug.Log("Annotation opener read at " + orderedTokenMatches[openerIndex].Index + " offset from current text position " + currentTextPosition + ", adding " + annotationTokenOpener.Length + " to chunk text processed count " + chunkTextProcessed);
+                        // sanity check that the next token is a mood annotation closer
+                        if (orderedTokenMatches.Count() <= tokenIdx + 1 || !orderedTokenMatches[tokenIdx + 1].Value.Equals(annotationTokenCloser))
+                        {
+                            throw new Exception("Unmatched mood annotation opener detected at index " + orderedTokenMatches[openerIndex].Index + " of the input string: `" + annotatedText + "`");
+                        }
                         break;
                     case annotationTokenCloser:
                         closerIndex = tokenIdx;

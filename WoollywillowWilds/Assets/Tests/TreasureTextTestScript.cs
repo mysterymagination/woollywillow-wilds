@@ -2,6 +2,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEditor;
 using WildsAdv;
+using System;
 
 public class TreasureTextTestScript
 {
@@ -126,6 +127,21 @@ public class TreasureTextTestScript
         Assert.That(systemUnderText.Pages[0][0], Is.EqualTo(expectedSentence1));
         Assert.That(systemUnderText.Pages[0][1], Is.EqualTo(expectedSentence2));
         Assert.That(systemUnderText.Pages[0][2], Is.EqualTo(expectedSentence3));
+    }
+
+    /// <summary>
+    /// Tests that text containing an unclosed opener mood annotation token throws the expected Exception.
+    /// </summary>
+    [Test]
+    public void ParseMoodAnnotationUnmatchedOpenersError()
+    {
+        string testText = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Tests/Test_Assets/Resources/UnmatchedOpenerError_TestDesc.txt").text;
+        Assert.That(
+            () => TreasureText.ParseAnnotatedText(testText), Throws.TypeOf<Exception>()
+            .With
+            .Message
+            .Contains("Unmatched mood annotation opener detected at index 16"));
+
     }
 
     /// <summary>
