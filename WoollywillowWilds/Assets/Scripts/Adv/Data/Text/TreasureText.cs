@@ -27,6 +27,42 @@ namespace WildsAdv
     [Serializable]
     public class TreasureSentence
     {
+        public enum AnnotationTokens
+        {
+            OPENER,
+            CLOSER,
+            FULLSTOP,
+            PAGINATION
+        }
+        public sealed class AnnotationToken
+        {
+            public const string STRING_OPENER = "[@";
+            public const string STRING_CLOSER = "@]";
+            public const string STRING_PAGINATION = "\n\n";
+            public const string PATTERN_OPENER = @"(\[@)+";
+            public const string PATTERN_CLOSER = @"(@\])+";
+            public const string PATTERN_FULLSTOP = "[.!?:;…]+";
+            public const string PATTERN_MOOD_ANNOTATION_PAIR = @"(\[@|@\])+";
+            // double newline, one to newline down from the end of
+            // the last text line and one to skip a line, indicates
+            // a 'page' break where the renderer should pause for user
+            // input indicating progress should resume.
+            public const string PATTERN_PAGINATION = "(\n\n)+";
+            public static readonly AnnotationToken Opener = new(STRING_OPENER, PATTERN_OPENER);
+            public static readonly AnnotationToken Closer = new(STRING_CLOSER, PATTERN_CLOSER);
+            public static readonly AnnotationToken Fullstop = new(null, PATTERN_FULLSTOP);
+            public static readonly AnnotationToken Pagination = new(STRING_PAGINATION, PATTERN_PAGINATION);
+
+            public string MatchString { get; }
+            public string MatchPattern { get; }
+            public Match Match { get; set; }
+
+            private AnnotationToken(string stringRepresentation, string pattern)
+            {
+                MatchString = stringRepresentation;
+                MatchPattern = pattern;
+            }
+        }
         public TreasureSentence(Mood mood, string text)
         {
             SentenceText = text;
@@ -273,6 +309,7 @@ namespace WildsAdv
                         Debug.Log("Adding `" + sentence.ToString() + "` at page break `" + token + "`");
                         break;
                 }
+                // since fullstop represents multiple characters we need to match anew.
                 Match fullStop = Regex.Match(token, fullstopPattern);
                 if (fullStop.Success)
                 {
@@ -282,6 +319,8 @@ namespace WildsAdv
                     treasureText.AddSentence(sentence);
                     Debug.Log("Adding `" + sentence.ToString() + "` at fullstop `" + token + "`");
                 }
+
+                // todo: are we counting the non-pagination whitespace after a fullstop?
             }
             currentTextPosition += chunkTextProcessed;
             totalTextProcessed += chunkTextProcessed;
