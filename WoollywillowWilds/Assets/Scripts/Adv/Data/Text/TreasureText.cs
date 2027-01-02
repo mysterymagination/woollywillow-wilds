@@ -27,42 +27,6 @@ namespace WildsAdv
     [Serializable]
     public class TreasureSentence
     {
-        public enum AnnotationTokens
-        {
-            OPENER,
-            CLOSER,
-            FULLSTOP,
-            PAGINATION
-        }
-        public sealed class AnnotationToken
-        {
-            public const string STRING_OPENER = "[@";
-            public const string STRING_CLOSER = "@]";
-            public const string STRING_PAGINATION = "\n\n";
-            public const string PATTERN_OPENER = @"(\[@)+";
-            public const string PATTERN_CLOSER = @"(@\])+";
-            public const string PATTERN_FULLSTOP = "[.!?:;…]+";
-            public const string PATTERN_MOOD_ANNOTATION_PAIR = @"(\[@|@\])+";
-            // double newline, one to newline down from the end of
-            // the last text line and one to skip a line, indicates
-            // a 'page' break where the renderer should pause for user
-            // input indicating progress should resume.
-            public const string PATTERN_PAGINATION = "(\n\n)+";
-            public static readonly AnnotationToken Opener = new(STRING_OPENER, PATTERN_OPENER);
-            public static readonly AnnotationToken Closer = new(STRING_CLOSER, PATTERN_CLOSER);
-            public static readonly AnnotationToken Fullstop = new(null, PATTERN_FULLSTOP);
-            public static readonly AnnotationToken Pagination = new(STRING_PAGINATION, PATTERN_PAGINATION);
-
-            public string MatchString { get; }
-            public string MatchPattern { get; }
-            public Match Match { get; set; }
-
-            private AnnotationToken(string stringRepresentation, string pattern)
-            {
-                MatchString = stringRepresentation;
-                MatchPattern = pattern;
-            }
-        }
         public TreasureSentence(Mood mood, string text)
         {
             SentenceText = text;
@@ -96,10 +60,60 @@ namespace WildsAdv
     [Serializable]
     public class TreasureText
     {
-        /**
-         * An ordered array of TreasureSentence arrays, each page holds text associated with relevant Mood that should be rendered
-         * together; subsequent pages will display after the UI prompts for user input.
-         */
+        /// <summary>
+        /// Smart enum with data describing the parser tokens.
+        /// </summary>
+        public sealed class AnnotationTokenReference
+        {
+            public const string STRING_OPENER = "[@";
+            public const string STRING_CLOSER = "@]";
+            public const string STRING_PAGINATION = "\n\n";
+            public const string PATTERN_OPENER = @"(\[@)+";
+            public const string PATTERN_CLOSER = @"(@\])+";
+            public const string PATTERN_FULLSTOP = "[.!?:;…]+";
+            public const string PATTERN_MOOD_ANNOTATION_PAIR = @"(\[@|@\])+";
+            // double newline, one to newline down from the end of
+            // the last text line and one to skip a line, indicates
+            // a 'page' break where the renderer should pause for user
+            // input indicating progress should resume.
+            public const string PATTERN_PAGINATION = "(\n\n)+";
+            public static readonly AnnotationToken Opener = new(STRING_OPENER, PATTERN_OPENER);
+            public static readonly AnnotationToken Closer = new(STRING_CLOSER, PATTERN_CLOSER);
+            public static readonly AnnotationToken Fullstop = new(null, PATTERN_FULLSTOP);
+            public static readonly AnnotationToken Pagination = new(STRING_PAGINATION, PATTERN_PAGINATION);
+
+            public string MatchString { get; }
+            public string MatchPattern { get; }
+
+            private AnnotationTokenReference(string stringRepresentation, string pattern)
+            {
+                MatchString = stringRepresentation;
+                MatchPattern = pattern;
+            }
+        }
+        /// <summary>
+        /// Tracker for a particular token found in particular text, containing the <see cref="AnnotationTokenReference"/> that
+        /// defines the parameters of the token as well as the <see cref="Match"/> containing the details of where/how it was found
+        /// in the current text.
+        /// </summary>
+        public class AnnotationToken
+        {
+            public AnnotationTokenReference TokenReference { get; }
+            public Match Match { get; set; }
+
+            public AnnotationToken(AnnotationTokenReference tokenReference)
+            {
+                TokenReference = tokenReference;
+            }
+            public AnnotationToken(AnnotationTokenReference tokenReference, Match match)
+            {
+                TokenReference = tokenReference;
+                Match = match;
+            }
+        }
+
+        /// An ordered array of TreasureSentence arrays, each page holds text associated with relevant Mood that should be rendered
+        /// together; subsequent pages will display after the UI prompts for user input.
         public List<List<TreasureSentence>> Pages { get; set; } = new List<List<TreasureSentence>>();
         public int CurrentPage { get; set; } = 0;
 
@@ -206,24 +220,8 @@ namespace WildsAdv
             // remove leading and trailing whitespace from the equation.
             string annotatedText = rawAnnotatedText.Trim();
             Mood currentMood = Mood.Neutral;
+            /// tracks the parser's current position in the raw text corpus.
             int currentTextPosition = 0;
-            //int nextAnnotationPosition;
-            const string annotationTokenOpener = "[@";
-            const string annotationTokenCloser = "@]";
-            const string paginationToken = "\n\n";
-            string annotationTokenOpenerPattern = @"(\[@)+";
-            string annotationTokenCloserPattern = @"(@\])+";
-            string fullstopPattern = "[.!?:;…]+";
-            string annotationTokensPattern = @"(\[@|@\])+"; // or me lookin' at this code XD
-            // double newline, one to newline down from the end of
-            // the last text line and one to skip a line, indicates
-            // a 'page' break where the renderer should pause for user
-            // input indicating progress should resume.
-            string paginationPattern = "(\n\n)+";
-            // todo: do we want to support page breaks within a given annotated set of sentences? If so, then we'll need to search for
-            //  pagination pattern inside the annotation processing loop. Else, we can split on pagination up here and then use the
-            //  annotation parsing mostly unmodified.
-            string[] textPages = Regex.Split(annotatedText, paginationPattern);
 
             // todo: I think I would prefer doing relative accounting rather than absolute; the abs approach is breaking my brain.
             int totalTextProcessed = 0;
@@ -234,10 +232,10 @@ namespace WildsAdv
             //  is a page break, proceed to a new page. Otherwise, follow the below algo for establishing annotation blocks and sentences within them.
             int chunkTextProcessed = 0;
 
-            MatchCollection annotationOpeners = Regex.Matches(annotatedText, annotationTokenOpenerPattern);
-            MatchCollection annotationClosers = Regex.Matches(annotatedText, annotationTokenCloserPattern);
-            MatchCollection pageBreaks = Regex.Matches(annotatedText, paginationPattern);
-            MatchCollection fullStops = Regex.Matches(annotatedText, fullstopPattern);
+            MatchCollection annotationOpeners = Regex.Matches(annotatedText, AnnotationTokenReference.Opener.MatchPattern);
+            MatchCollection annotationClosers = Regex.Matches(annotatedText, AnnotationTokenReference.Closer.MatchPattern);
+            MatchCollection pageBreaks = Regex.Matches(annotatedText, AnnotationTokenReference.Pagination.MatchPattern);
+            MatchCollection fullStops = Regex.Matches(annotatedText, AnnotationTokenReference.Fullstop.MatchPattern);
 
             // todo: need to support cases where we have multiple instances of any given categorical token before another,
             //  e.g. multiple mood annotations and/or fullstops before the first page break. We could simply treat
@@ -247,60 +245,64 @@ namespace WildsAdv
             //  tokens in the corpus up front rather than sampling one of each category, and sequencing the array of matched tokens
             //  by their order of appearance in the text.
 
-            // find the next token
-            List<Match> unorderedTokenMatches = annotationOpeners.ToList();
-            unorderedTokenMatches.AddRange(annotationClosers.ToList());
-            unorderedTokenMatches.AddRange(pageBreaks.ToList());
-            unorderedTokenMatches.AddRange(fullStops.ToList());
-            Debug.Log("Unordered token match list says: " + string.Join(", ", unorderedTokenMatches));
-            List<Match> orderedTokenMatches = unorderedTokenMatches.OrderBy(tokenMatches => tokenMatches.Index).ToList();
-            Debug.Log("Ordered token match list says: " + string.Join(", ", orderedTokenMatches));
+            // todo: LINQ transform magic to take a list of Matches in a MatchCollection and create a list of
+            // AnnotationToken wrappers around each Match object.
+            List<AnnotationToken> unorderedTokens = annotationOpeners.ToList().Select(match => new AnnotationToken(AnnotationTokenReference.Opener, match)).ToList();
+            unorderedTokens.AddRange(annotationClosers.ToList().Select(match => new AnnotationToken(AnnotationTokenReference.Closer, match)).ToList());
+            unorderedTokens.AddRange(pageBreaks.ToList().Select(match => new AnnotationToken(AnnotationTokenReference.Pagination, match)).ToList());
+            unorderedTokens.AddRange(fullStops.ToList().Select(match => new AnnotationToken(AnnotationTokenReference.Fullstop, match)).ToList());
 
-            int openerIndex = 0;
-            int closerIndex = 0;
-            int openerPosition = 0;
-            int closerPosition = 0;
+            Debug.Log("Unordered token match list says: " + string.Join(", ", unorderedTokens));
+            List<AnnotationToken> orderedTokens = unorderedTokens.OrderBy(token => token.Match.Index).ToList();
+            Debug.Log("Ordered token match list says: " + string.Join(", ", orderedTokens));
+
+            /// tracks the position in the text corpus of the current renderable content text.
+            int currentContentPosition = 0;
             int paginationPosition = 0;
-            for (int tokenIdx = 0; tokenIdx < orderedTokenMatches.Count; tokenIdx++)
+            for (int tokenIdx = 0; tokenIdx < orderedTokens.Count; tokenIdx++)
             {
-                string token = orderedTokenMatches[tokenIdx].Value;
-                Debug.Log("Token at " + tokenIdx + " represents " + orderedTokenMatches[tokenIdx].Value);
-                switch (token)
+                AnnotationToken token = orderedTokens[tokenIdx];
+                Debug.Log("Token at " + tokenIdx + " represents " + orderedTokens[tokenIdx]);
+                switch (token.TokenReference)
                 {
-                    case annotationTokenOpener:
-                        openerIndex = tokenIdx;
-                        chunkTextProcessed += annotationTokenOpener.Length;
-                        Debug.Log("Annotation opener read at " + orderedTokenMatches[openerIndex].Index + " offset from current text position " + currentTextPosition + ", adding " + annotationTokenOpener.Length + " to chunk text processed count " + chunkTextProcessed);
+                    case AnnotationTokenReference.Opener:
+                        chunkTextProcessed += AnnotationTokenReference.Opener.MatchString.Length;
+                        Debug.Log("Annotation opener read at " + token.Match.Index + " offset from current text position " + currentTextPosition + ", adding " + AnnotationTokenReference.Opener.MatchString.Length + " to chunk text processed count " + chunkTextProcessed);
                         // sanity check that the next token is a mood annotation closer
-                        if (orderedTokenMatches.Count() <= tokenIdx + 1 || !orderedTokenMatches[tokenIdx + 1].Value.Equals(annotationTokenCloser))
+                        if (orderedTokens.Count() <= tokenIdx + 1 || orderedTokens[tokenIdx + 1].TokenReference != AnnotationTokenReference.Closer)
                         {
-                            throw new Exception("Unmatched mood annotation opener detected at index " + orderedTokenMatches[openerIndex].Index + " of the input string: `" + annotatedText + "`");
+                            throw new ArgumentException("Unmatched mood annotation opener detected at index " + token.Match.Index + " of the input string: `" + annotatedText + "`");
                         }
                         break;
-                    case annotationTokenCloser:
-                        closerIndex = tokenIdx;
-                        if (closerIndex - openerIndex == 1)
+                    case AnnotationTokenReference.Closer:
+                        AnnotationToken openerToken = orderedTokens[tokenIdx - 1];
+                        if (openerToken.TokenReference == AnnotationTokenReference.Opener)
                         {
-                            openerPosition = orderedTokenMatches[openerIndex].Index;
-                            closerPosition = orderedTokenMatches[closerIndex].Index;
-                            int textContentPosition = openerPosition + annotationTokenOpener.Length;
-                            string moodString = annotatedText.Substring(currentTextPosition + textContentPosition, closerPosition - textContentPosition);
+                            openerPosition = openerToken.Match.Index;
+                            closerPosition = token.Match.Index;
+                            currentContentPosition = closerPosition + AnnotationTokenReference.Closer.MatchString.Length;
+                            int moodTextPosition = openerPosition + AnnotationTokenReference.Opener.MatchString.Length;
+                            // mood text begins past the opener token and goes for however many characters we see between that position and the beginning of the closer token.
+                            string moodString = annotatedText.Substring(currentTextPosition + moodTextPosition, closerPosition - moodTextPosition);
                             currentMood = StringToMood(moodString);
-                            chunkTextProcessed += moodString.Length + annotationTokenCloser.Length;
-                            Debug.Log("Current mood read at annotation closer as " + currentMood + ", annotation closer read at " + closerPosition + " offset from current text position " + currentTextPosition + ", adding mood string len " + moodString.Length + " + closer len " + annotationTokenCloser.Length + " to chunk text processed count " + chunkTextProcessed);
+                            chunkTextProcessed += moodString.Length + AnnotationTokenReference.Closer.MatchString.Length;
+                            Debug.Log(
+                                "Current mood read at annotation closer as " + currentMood + ", annotation closer read at " + closerPosition
+                                + " offset from current text position " + currentTextPosition + ", adding mood string len " + moodString.Length + " + closer len "
+                                + AnnotationTokenReference.Closer.MatchString.Length + " to chunk text processed count " + chunkTextProcessed
+                            );
                         }
                         else
                         {
-                            throw new ArgumentException("A mood annotation token was found interrupting an opening and closing token pair.");
+                            throw new ArgumentException("Closer token at "+token.Match.Index+" was not immediately preceded by an opener.");
                         }
                         break;
-                    case paginationToken:
+                    case AnnotationTokenReference.Pagination:
                         treasureText.TurnPage();
-                        closerPosition = orderedTokenMatches[closerIndex].Index;
-                        paginationPosition = orderedTokenMatches[tokenIdx].Index;
+                        paginationPosition = token.Match.Index;
                         string contentFragment = annotatedText.Substring(
                             currentTextPosition + chunkTextProcessed,
-                            paginationPosition - closerPosition
+                            paginationPosition - currentContentPosition
                         );
                         TreasureSentence sentence = new TreasureSentence(currentMood, contentFragment);
                         treasureText.AddSentence(sentence);
@@ -308,22 +310,40 @@ namespace WildsAdv
                         chunkTextProcessed += paginationToken.Length;
                         Debug.Log("Adding `" + sentence.ToString() + "` at page break `" + token + "`");
                         break;
-                }
-                // since fullstop represents multiple characters we need to match anew.
-                Match fullStop = Regex.Match(token, fullstopPattern);
-                if (fullStop.Success)
-                {
-                    chunkTextProcessed += token.Length;
-                    string content = annotatedText.Substring(currentTextPosition + chunkTextProcessed, orderedTokenMatches[tokenIdx].Index + 1);
-                    TreasureSentence sentence = new TreasureSentence(currentMood, content);
-                    treasureText.AddSentence(sentence);
-                    Debug.Log("Adding `" + sentence.ToString() + "` at fullstop `" + token + "`");
+                    case AnnotationTokenReference.Fullstop:
+                        chunkTextProcessed += token.Match.Value.Length;
+                        int contentLength = token.Match.Index - currentContentPosition;
+                        string content = annotatedText.Substring(currentTextPosition + chunkTextProcessed, contentLength + token.Match.Value.Length);
+                        TreasureSentence sentence = new TreasureSentence(currentMood, content);
+                        treasureText.AddSentence(sentence);
+                        chunkTextProcessed += content.Length;
+                        Debug.Log("Adding `" + sentence.ToString() + "` at fullstop `" + token + "`");
+                        // look for whitespace between fullstop and next non-whitespace character, count 'em, and add to text processed.
+                        string nonWhitespacePattern = @"(\S)|(\n\n)+";
+                        Match nextNonWS = Regex.Match(annotatedText.Substring(currentTextPosition + chunkTextProcessed), nonWhitespacePattern);
+                        if (nextNonWS.Success)
+                        {
+                            int spacerCount = nextNonWS.Index - currentTextPosition + chunkTextProcessed
+                            chunkTextProcessed += spacerCount;
+                        }
+                        else
+                        {
+                            if (currentTextPosition + chunkTextProcessed + 1 != annotatedText.Length)
+                            {
+                                throw new ArgumentException("We found no further non-WS characters after the final fullstop token`"+token+"`, but we still have dangling text: `"+annotatedText.Substring(currentTextPosition+chunkTextProcessed)+"`");
+                            }
+                        }
+                        break;
                 }
 
-                // todo: are we counting the non-pagination whitespace after a fullstop?
+                currentTextPosition += chunkTextProcessed;
             }
-            currentTextPosition += chunkTextProcessed;
-            totalTextProcessed += chunkTextProcessed;
+
+            // at this point we should be at the end of the trimmed annotatedText; throw error if not.
+            if (currentTextPosition + 1 != annotatedText.Length)
+            {
+                throw new ArgumentException("We finished processing the annotation tokens, including fullstop patterns, but we still have dangling text: `"+annotatedText.Substring(currentTextPosition)+"`");
+            }
 
             // todo: FlexAlgo (flexible, extensible, symbolic rather than arithmetic, robust) process the ordered tokens:
             //  1. Pagination ends the current Page's last sentence at the pagination token

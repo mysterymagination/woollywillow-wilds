@@ -21,6 +21,22 @@ public class TreasureTextTestScript
     }
 
     /// <summary>
+    /// Tests that we support multiple moods (and therefore multiple TreasureSentences) within one text sentence.
+    /// </summary>
+    [Test]
+    public void ParseMoodAnnotationSingleSentenceMultiMood()
+    {
+        string testText = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Tests/Test_Assets/Resources/SingleSentenceMultiMood_TestDesc.txt").text;
+        TreasureText systemUnderText = TreasureText.ParseAnnotatedText(testText);
+        Assert.That(systemUnderText.Pages.Count, Is.EqualTo(1));
+        Assert.That(systemUnderText.GetCurrentPage().Count, Is.EqualTo(2));
+        TreasureSentence expectedSentence1 = new TreasureSentence(Mood.Happy, "She's so");
+        TreasureSentence expectedSentence2 = new TreasureSentence(Mood.Enthusiastic, "pretty!");
+        Assert.That(systemUnderText.Pages[0][0], Is.EqualTo(expectedSentence1));
+        Assert.That(systemUnderText.Pages[0][1], Is.EqualTo(expectedSentence2));
+    }
+
+    /// <summary>
     /// Tests that the a single mood annotated text with multiple sentences produces the expected Contents array.
     /// </summary>
     [Test]
@@ -137,7 +153,7 @@ public class TreasureTextTestScript
     {
         string testText = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Tests/Test_Assets/Resources/UnmatchedOpenerError_TestDesc.txt").text;
         Assert.That(
-            () => TreasureText.ParseAnnotatedText(testText), Throws.TypeOf<Exception>()
+            () => TreasureText.ParseAnnotatedText(testText), Throws.TypeOf<ArgumentException>()
             .With
             .Message
             .Contains("Unmatched mood annotation opener detected at index 16"));
@@ -180,10 +196,11 @@ public class TreasureTextTestScript
     {
         string testText = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Tests/Test_Assets/Resources/HumongousFungus_Pages_TestDesc.txt").text;
         TreasureText systemUnderText = TreasureText.ParseAnnotatedText(testText);
-        Assert.That(systemUnderText.Pages.Count, Is.EqualTo(3));
+        Assert.That(systemUnderText.Pages.Count, Is.EqualTo(4));
         Assert.That(systemUnderText.Pages[0].Count, Is.EqualTo(8));
         Assert.That(systemUnderText.Pages[1].Count, Is.EqualTo(2));
         Assert.That(systemUnderText.Pages[2].Count, Is.EqualTo(1));
+        Assert.That(systemUnderText.Pages[3].Count, Is.EqualTo(1));
         TreasureSentence expectedSentence1 = new TreasureSentence(Mood.Enthusiastic, "Look at the size of 'im!");
         TreasureSentence expectedSentence2 = new TreasureSentence(Mood.Enthusiastic, "Crikey.");
         TreasureSentence expectedSentence3 = new TreasureSentence(Mood.Sad, "If only there were more of him.");
@@ -193,8 +210,9 @@ public class TreasureTextTestScript
         TreasureSentence expectedSentence7 = new TreasureSentence(Mood.Serious, "Danger danger, for sure.");
         TreasureSentence expectedSentence8 = new TreasureSentence(Mood.Happy, "Let's take a");
         TreasureSentence expectedSentence9 = new TreasureSentence(Mood.Happy, "look at how he works...");
-        TreasureSentence expectedSentence10 = new TreasureSentence(Mood.Happy, "Fruiting bodies, now made from literal human bodies, spread throughout civilizations just like they used to spread through soil before the Spellplague…");
-        TreasureSentence expectedSentence11 = new TreasureSentence(Mood.Curious, "it's not ideal, but it sure is interesting!");
+        TreasureSentence expectedSentence10 = new TreasureSentence(Mood.Happy, "Fruiting bodies, now made from literal human bodies, spread");
+        TreasureSentence expectedSentence11 = new TreasureSentence(Mood.Happy, "throughout civilizations just like they used to spread through soil before the Spellplague…");
+        TreasureSentence expectedSentence12 = new TreasureSentence(Mood.Curious, "it's not ideal, but it sure is interesting!");
         Assert.That(systemUnderText.Pages[0][0], Is.EqualTo(expectedSentence1));
         Assert.That(systemUnderText.Pages[0][1], Is.EqualTo(expectedSentence2));
         Assert.That(systemUnderText.Pages[0][2], Is.EqualTo(expectedSentence3));
@@ -206,5 +224,6 @@ public class TreasureTextTestScript
         Assert.That(systemUnderText.Pages[1][0], Is.EqualTo(expectedSentence9));
         Assert.That(systemUnderText.Pages[1][1], Is.EqualTo(expectedSentence10));
         Assert.That(systemUnderText.Pages[2][0], Is.EqualTo(expectedSentence11));
+        Assert.That(systemUnderText.Pages[3][0], Is.EqualTo(expectedSentence12));
     }
 }
